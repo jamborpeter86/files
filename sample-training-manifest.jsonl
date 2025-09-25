@@ -1,0 +1,136 @@
+{
+  "source-ref": "s3://your-bucket/images/bottle_001.jpg",
+  "bottle-detection": {
+    "annotations": [
+      {
+        "class_id": 0,
+        "left": 120,
+        "top": 50,
+        "width": 200,
+        "height": 400
+      }
+    ],
+    "image_size": [
+      {
+        "width": 1280,
+        "height": 720,
+        "depth": 3
+      }
+    ]
+  },
+  "bottle-detection-metadata": {
+    "objects": [
+      {
+        "confidence": 1,
+        "class-name": "bottle_cap",
+        "class-id": 0,
+        "instance-id": "1"
+      }
+    ],
+    "class-map": {
+      "0": "bottle_cap",
+      "1": "bottle_label",
+      "2": "bottle_sealed",
+      "3": "bottle_unsealed"
+    },
+    "type": "groundtruth/image-classification",
+    "human-annotated": "yes",
+    "creation-date": "2024-01-01T00:00:00.000Z",
+    "job-name": "bottle-detection-labeling"
+  }
+}
+{
+  "source-ref": "s3://your-bucket/images/bottle_002.jpg",
+  "bottle-detection": {
+    "annotations": [
+      {
+        "class_id": 1,
+        "left": 150,
+        "top": 200,
+        "width": 180,
+        "height": 250
+      }
+    ],
+    "image_size": [
+      {
+        "width": 1280,
+        "height": 720,
+        "depth": 3
+      }
+    ]
+  },
+  "bottle-detection-metadata": {
+    "objects": [
+      {
+        "confidence": 1,
+        "class-name": "bottle_label",
+        "class-id": 1,
+        "instance-id": "2"
+      }
+    ],
+    "class-map": {
+      "0": "bottle_cap",
+      "1": "bottle_label",
+      "2": "bottle_sealed",
+      "3": "bottle_unsealed"
+    },
+    "type": "groundtruth/object-detection",
+    "human-annotated": "yes",
+    "creation-date": "2024-01-01T00:00:00.000Z",
+    "job-name": "bottle-detection-labeling"
+  }
+}
+{
+  "source-ref": "s3://your-bucket/images/bottle_003.jpg",
+  "bottle-detection": {
+    "annotations": [
+      {
+        "class_id": 0,
+        "left": 100,
+        "top": 30,
+        "width": 150,
+        "height": 100
+      },
+      {
+        "class_id": 1,
+        "left": 100,
+        "top": 180,
+        "width": 150,
+        "height": 200
+      }
+    ],
+    "image_size": [
+      {
+        "width": 1280,
+        "height": 720,
+        "depth": 3
+      }
+    ]
+  },
+  "bottle-detection-metadata": {
+    "objects": [
+      {
+        "confidence": 1,
+        "class-name": "bottle_cap",
+        "class-id": 0,
+        "instance-id": "3"
+      },
+      {
+        "confidence": 1,
+        "class-name": "bottle_label",
+        "class-id": 1,
+        "instance-id": "4"
+      }
+    ],
+    "class-map": {
+      "0": "bottle_cap",
+      "1": "bottle_label",
+      "2": "bottle_sealed",
+      "3": "bottle_unsealed"
+    },
+    "type": "groundtruth/object-detection",
+    "human-annotated": "yes",
+    "creation-date": "2024-01-01T00:00:00.000Z",
+    "job-name": "bottle-detection-labeling"
+  }
+}

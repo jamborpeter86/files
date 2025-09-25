@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bottle Inspector - AWS Rekognition Custom Labels</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .detection-box {
+            position: absolute;
+            border: 2px solid;
+            background-color: rgba(255, 255, 255, 0.1);
+            pointer-events: none;
+        }
+        .cap-detected { border-color: #10b981; }
+        .label-detected { border-color: #3b82f6; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white">
+    <!-- Header -->
+    <header class="bg-gray-800 border-b border-gray-700 p-4">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <svg class="h-8 w-8 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                </svg>
+                <h1 class="text-2xl font-bold">Bottle Inspector</h1>
+                <span class="text-sm text-gray-400">AWS Rekognition Custom Labels</span>
+            </div>
+            <button onclick="toggleSettings()" class="p-2 hover:bg-gray-700 rounded-lg transition">
+                <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Settings Panel -->
+    <div id="settingsPanel" class="hidden bg-gray-800 border-b border-gray-700 p-4">
+        <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-sm font-medium mb-2">API Endpoint</label>
+                <input type="text" id="apiEndpoint" value="http://localhost:3001/api/detect" 
+                       class="w-full px-3 py-2 bg-gray-700 rounded-lg text-white">
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-2">AWS Region</label>
+                <input type="text" id="awsRegion" value="us-east-1" 
+                       class="w-full px-3 py-2 bg-gray-700 rounded-lg text-white">
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-2">Project ARN</label>
+                <input type="text" id="projectArn" placeholder="arn:aws:rekognition:region:account:project/name" 
+                       class="w-full px-3 py-2 bg-gray-700 rounded-lg text-white">
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-2">Model Version</label>
+                <input type="text" id="modelVersion" placeholder="version_name.2024-01-01T00:00:00.000000" 
+                       class="w-full px-3 py-2 bg-gray-700 rounded-lg text-white">
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-2">
+                    Confidence Threshold: <span id="confidenceValue">80</span>%
+                </label>
+                <input type="range" id="confidenceThreshold" min="0" max="100" value="80" 
+                       oninput="document.getElementById('confidenceValue').textContent = this.value"
+                       class="w-full">
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-2">
+                    Processing Interval: <span id="intervalValue">1000</span>ms
+                </label>
+                <input type="range" id="processingInterval" min="500" max="3000" step="100" value="1000"
+                       oninput="document.getElementById('intervalValue').textContent = this.value"
+                       class="w-full">
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto p-4">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Video Feed -->
+            <div class="lg:col-span-2">
+                <div class="bg-gray-800 rounded-lg overflow-hidden">
+                    <div class="relative aspect-video bg-gray-900">
+                        <video id="videoFeed" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+                        <canvas id="hiddenCanvas" class="hidden"></canvas>
+                        <div id="detectionOverlay" class="absolute inset-0"></div>
+                        
+                        <!-- Start Screen -->
+                        <div id="startScreen" class="absolute inset-0 flex items-center justify-center">
+                            <div class="text-center">
+                                <svg class="h-24 w-24 text-gray-600 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                </svg>
+                                <p class="text-gray-400 mb-4">Camera feed will appear here</p>
+                                <button onclick="startCamera()" class="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded-lg transition">
+                                    Start Camera
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Processing Indicator -->
+                        <div id="processingIndicator" class="hidden absolute top-4 right-4 bg-black bg-opacity-50 p-2 rounded-lg">
+                            <svg class="h-6 w-6 animate-spin text-blue-500" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </div>
+                    </div>
+                    
+                    <!-- Control Bar -->
+                    <div id="controlBar" class="hidden p-4 bg-gray-700 flex justify-center">
+                        <button onclick="stopCamera()" class="bg-red-600 hover:bg-red-700 px-6 py-2 rounded-lg transition">
+                            Stop Camera
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Error Display -->
+                <div id="errorDisplay" class="hidden mt-4 bg-red-900 bg-opacity-50 border border-red-500 rounded-lg p-4">
+                    <p id="errorMessage" class="text-sm"></p>
+                </div>
+            </div>
+
+            <!-- Detection Results & Stats -->
+            <div class="space-y-6">
+                <!-- Current Detections -->
+                <div class="bg-gray-800 rounded-lg p-6">
+                    <h2 class="text-lg font-semibold mb-4">Current Detections</h2>
+                    <div id="detectionsList" class="space-y-3">
+                        <p class="text-gray-400 text-sm">No detections yet</p>
+                    </div>
+                </div>
+
+                <!-- Statistics -->
+                <div class="bg-gray-800 rounded-lg p-6">
+                    <h2 class="text-lg font-semibold mb-4">Session Statistics</h2>
+                    <div class="space-y-4">
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-400">Total Frames</span>
+                            <span id="totalFrames" class="font-mono font-semibold">0</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-400">Bottles with Cap</span>
+                            <div>
+                                <span id="withCap" class="font-mono font-semibold">0</span>
+                                <span id="capPercentage" class="text-sm text-gray-500">(0%)</span>
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-400">Bottles with Label</span>
+                            <div>
+                                <span id="withLabel" class="font-mono font-semibold">0</span>
+                                <span id="labelPercentage" class="text-sm text-gray-500">(0%)</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button onclick="resetStats()" class="mt-4 w-full bg-gray-700 hover:bg-gray-600 py-2 rounded-lg text-sm transition">
+                        Reset Statistics
+                    </button>
+                </div>
+
+                <!-- Quality Check -->
+                <div class="bg-gray-800 rounded-lg p-6">
+                    <h2 class="text-lg font-semibold mb-4">Quality Check</h2>
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-gray-400">Cap Present</span>
+                            <svg id="capStatus" class="h-6 w-6 text-gray-600" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"></path>
+                            </svg>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-gray-400">Label Present</span>
+                            <svg id="labelStatus" class="h-6 w-6 text-gray-600" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"></path>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Global variables
+        let stream = null;
+        let processingInterval = null;
+        let isProcessing = false;
+        let stats = { total: 0, withCap: 0, withLabel: 0 };
+        let currentDetections = [];
+
+        // Toggle settings panel
+        function toggleSettings() {
+            const panel = document.getElementById('settingsPanel');
+            panel.classList.toggle('hidden');
+        }
+
+        // Start camera
+        async function startCamera() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        facingMode: 'environment'
+                    }
+                });
+
+                const video = document.getElementById('videoFeed');
+                video.srcObject = stream;
+                video.classList.remove('hidden');
+                
+                document.getElementById('startScreen').classList.add('hidden');
+                document.getElementById('controlBar').classList.remove('hidden');
+                
+                startProcessing();
+            } catch (error) {
+                showError('Failed to access camera. Please ensure camera permissions are granted.');
+                console.error('Camera error:', error);
+            }
+        }
+
+        // Stop camera
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+            
+            if (processingInterval) {
+                clearInterval(processingInterval);
+                processingInterval = null;
+            }
+
+            const video = document.getElementById('videoFeed');
+            video.classList.add('hidden');
+            document.getElementById('startScreen').classList.remove('hidden');
+            document.getElementById('controlBar').classList.add('hidden');
+            document.getElementById('detectionOverlay').innerHTML = '';
+            currentDetections = [];
+            updateDetectionsList();
+        }
+
+        // Start processing frames
+        function startProcessing() {
+            const interval = parseInt(document.getElementById('processingInterval').value);
+            
+            if (processingInterval) {
+                clearInterval(processingInterval);
+            }
+
+            processingInterval = setInterval(() => {
+                processFrame();
+            }, interval);
+        }
+
+        // Capture and process frame
+        async function processFrame() {
+            if (isProcessing) return;
+            
+            isProcessing = true;
+            document.getElementById('processingIndicator').classList.remove('hidden');
+
+            const video = document.getElementById('videoFeed');
+            const canvas = document.getElementById('hiddenCanvas');
+            const context = canvas.getContext('2d');
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const imageData = canvas.toDataURL('image/jpeg', 0.8);
+            
+            try {
+                const response = await fetch(document.getElementById('apiEndpoint').value, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        image: imageData,
+                        projectArn: document.getElementById('projectArn').value,
+                        modelVersion: document.getElementById('modelVersion').value,
+                        minConfidence: parseInt(document.getElementById('confidenceThreshold').value) / 100,
+                        awsRegion: document.getElementById('awsRegion').value
+                    }),
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API error: ${response.statusText}`);
+                }
+
+                const result = await response.json();
+                
+                if (result.detections) {
+                    currentDetections = result.detections;
+                    updateDetectionsList();
+                    updateStats();
+                    drawBoundingBoxes();
+                }
+                
+                hideError();
+            } catch (error) {
+                showError('Failed to process image. Check your configuration and backend connection.');
+                console.error('Processing error:', error);
+            }
+
+            document.getElementById('processingIndicator').classList.add('hidden');
+            isProcessing = false;
+        }
+
+        // Update detections list
+        function updateDetectionsList() {
+            const list = document.getElementById('detectionsList');
+            const threshold = parseInt(document.getElementById('confidenceThreshold').value) / 100;
+            
+            const filteredDetections = currentDetections.filter(d => d.confidence >= threshold);
+            
+            if (filteredDetections.length === 0) {
+                list.innerHTML = '<p class="text-gray-400 text-sm">No detections yet</p>';
+            } else {
+                list.innerHTML = filteredDetections.map(detection => {
+                    const isCapIcon = detection.name.toLowerCase().includes('cap') 
+                        ? '<svg class="h-5 w-5 text-green-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>'
+                        : detection.name.toLowerCase().includes('label')
+                        ? '<svg class="h-5 w-5 text-blue-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>'
+                        : '<svg class="h-5 w-5 text-yellow-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>';
+                    
+                    return `
+                        <div class="bg-gray-700 rounded-lg p-3">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center space-x-2">
+                                    ${isCapIcon}
+                                    <span class="font-medium">${detection.name}</span>
+                                </div>
+                                <span class="text-sm text-gray-400">${(detection.confidence * 100).toFixed(1)}%</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // Update quality check status
+            updateQualityStatus();
+        }
+
+        // Draw bounding boxes
+        function drawBoundingBoxes() {
+            const overlay = document.getElementById('detectionOverlay');
+            const threshold = parseInt(document.getElementById('confidenceThreshold').value) / 100;
+            
+            overlay.innerHTML = currentDetections
+                .filter(d => d.confidence >= threshold && d.geometry)
+                .map(detection => {
+                    const box = detection.geometry.boundingBox;
+                    const className = detection.name.toLowerCase().includes('cap') ? 'cap-detected' : 'label-detected';
+                    
+                    return `
+                        <div class="detection-box ${className}" style="
+                            left: ${box.left * 100}%;
+                            top: ${box.top * 100}%;
+                            width: ${box.width * 100}%;
+                            height: ${box.height * 100}%;
+                        ">
+                            <div class="absolute -top-6 left-0 bg-black bg-opacity-75 text-white text-xs px-2 py-1 rounded">
+                                ${detection.name} (${(detection.confidence * 100).toFixed(1)}%)
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+        }
+
+        // Update statistics
+        function updateStats() {
+            const threshold = parseInt(document.getElementById('confidenceThreshold').value) / 100;
+            
+            const hasCap = currentDetections.some(d => 
+                d.name.toLowerCase().includes('cap') && d.confidence >= threshold
+            );
+            const hasLabel = currentDetections.some(d => 
+                d.name.toLowerCase().includes('label') && d.confidence >= threshold
+            );
+
+            stats.total++;
+            if (hasCap) stats.withCap++;
+            if (hasLabel) stats.withLabel++;
+
+            document.getElementById('totalFrames').textContent = stats.total;
+            document.getElementById('withCap').textContent = stats.withCap;
+            document.getElementById('withLabel').textContent = stats.withLabel;
+            
+            const capPercent = stats.total > 0 ? ((stats.withCap / stats.total) * 100).toFixed(1) : 0;
+            const labelPercent = stats.total > 0 ? ((stats.withLabel / stats.total) * 100).toFixed(1) : 0;
+            
+            document.getElementById('capPercentage').textContent = `(${capPercent}%)`;
+            document.getElementById('labelPercentage').textContent = `(${labelPercent}%)`;
+        }
+
+        // Update quality check status
+        function updateQualityStatus() {
+            const threshold = parseInt(document.getElementById('confidenceThreshold').value) / 100;
+            
+            const hasCap = currentDetections.some(d => 
+                d.name.toLowerCase().includes('cap') && d.confidence >= threshold
+            );
+            const hasLabel = currentDetections.some(d => 
+                d.name.toLowerCase().includes('label') && d.confidence >= threshold
+            );
+
+            const capStatus = document.getElementById('capStatus');
+            const labelStatus = document.getElementById('labelStatus');
+
+            if (hasCap) {
+                capStatus.classList.remove('text-gray-600');
+                capStatus.classList.add('text-green-500');
+                capStatus.innerHTML = '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path>';
+            } else {
+                capStatus.classList.remove('text-green-500');
+                capStatus.classList.add('text-gray-600');
+                capStatus.innerHTML = '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"></path>';
+            }
+
+            if (hasLabel) {
+                labelStatus.classList.remove('text-gray-600');
+                labelStatus.classList.add('text-blue-500');
+                labelStatus.innerHTML = '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path>';
+            } else {
+                labelStatus.classList.remove('text-blue-500');
+                labelStatus.classList.add('text-gray-600');
+                labelStatus.innerHTML = '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"></path>';
+            }
+        }
+
+        // Reset statistics
+        function resetStats() {
+            stats = { total: 0, withCap: 0, withLabel: 0 };
+            document.getElementById('totalFrames').textContent = '0';
+            document.getElementById('withCap').textContent = '0';
+            document.getElementById('withLabel').textContent = '0';
+            document.getElementById('capPercentage').textContent = '(0%)';
+            document.getElementById('labelPercentage').textContent = '(0%)';
+        }
+
+        // Show error message
+        function showError(message) {
+            const errorDisplay = document.getElementById('errorDisplay');
+            const errorMessage = document.getElementById('errorMessage');
+            errorMessage.textContent = message;
+            errorDisplay.classList.remove('hidden');
+        }
+
+        // Hide error message
+        function hideError() {
+            document.getElementById('errorDisplay').classList.add('hidden');
+        }
+
+        // Initialize on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            // Load saved settings from localStorage if available
+            const savedSettings = localStorage.getItem('bottleInspectorSettings');
+            if (savedSettings) {
+                const settings = JSON.parse(savedSettings);
+                Object.keys(settings).forEach(key => {
+                    const element = document.getElementById(key);
+                    if (element) {
+                        element.value = settings[key];
+                    }
+                });
+            }
+
+            // Save settings when changed
+            ['apiEndpoint', 'awsRegion', 'projectArn', 'modelVersion', 'confidenceThreshold', 'processingInterval'].forEach(id => {
+                document.getElementById(id).addEventListener('change', () => {
+                    const settings = {};
+                    ['apiEndpoint', 'awsRegion', 'projectArn', 'modelVersion', 'confidenceThreshold', 'processingInterval'].forEach(settingId => {
+                        settings[settingId] = document.getElementById(settingId).value;
+                    });
+                    localStorage.setItem('bottleInspectorSettings', JSON.stringify(settings));
+                });
+            });
+        });
+    </script>
+</body>
+</html>
